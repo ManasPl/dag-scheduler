@@ -66,12 +66,14 @@ The web UI has no login. Run it on your own machine or a private network only. `
 ```python
 from dagsched.dag import DAG
 
-dag = DAG("example", schedule="0 2 * * *")          # cron, in UTC
+dag = DAG("example", schedule="0 2 * * *")  # cron, in UTC
 
-@dag.task(retries=3, retry_delay=10, timeout=120)    # waits 10 s, 20 s, 40 s between tries
+
+@dag.task(retries=3, retry_delay=10, timeout=120)  # waits 10 s, 20 s, 40 s between tries
 def extract(ctx):
     rows = download()
-    ctx.record_effect({"rows": len(rows)})          # recorded once, even if the task runs twice
+    ctx.record_effect({"rows": len(rows)})  # recorded once, even if the task runs twice
+
 
 dag.shell("load", "psql -f load.sql", upstream=[extract])
 ```
