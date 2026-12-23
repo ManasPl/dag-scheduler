@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% from "_macros.html" import pill, legend %}
+{% block title %}Run {{ run.id }}: DAG Scheduler{% endblock %}
+{% block body %}
+<h1><a href="/dags/{{ run.dag_name }}">{{ run.dag_name }}</a> · run #{{ run.id }} {{ pill(run.state) }}</h1>
+<div class="sub">Logical date {{ run.logical_date.strftime('%Y-%m-%d %H:%M:%S') }} UTC · {{ run.trigger }} · {% if run.ended_at %}took {{ took(run.started_at, run.ended_at) }}{% elif run.started_at %}running for {{ took(run.started_at, now) }}{% else %}waiting to start{% endif %}{% if live %} · refreshing every 2 s{% endif %}</div>
+<div class="graph">{{ graph }}</div>
+{{ legend() }}
+<h2>Tasks</h2>
+<table>
+<tr><th>Task</th><th>State</th><th>Tries</th><th>Worker</th><th>Took</th><th>Attempts and logs</th></tr>
+{% for t in tis %}
+<tr>
+<td><code>{{ t.task_id }}</code></td><td>{{ pill(t.state) }}</td><td>{{ t.try_number }} / {{ t.max_tries }}</td>
+<td>{{ t.worker or '' }}</td><td>{{ took(t.started_at, t.ended_at) }}</td>
+<td>{% for a in attempts.get(t.task_id, []) %}
+<details{% if a.state in ('failed','timeout','lost') %} open{% endif %}><summary>try {{ a.try_number }} on {{ a.worker }}: {{ pill(a.state) }} {{ took(a.started_at, a.ended_at) }}{% if a.error %} <span class="muted">{{ a.error }}</span>{% endif %}</summary>
+{% if a.log %}<pre>{{ a.log }}</pre>{% else %}<div class="muted">no output</div>{% endif %}</details>
+{% endfor %}</td>
+</tr>
+{% endfor %}
+</table>
+{% endblock %}

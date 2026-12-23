@@ -1,0 +1,6 @@
+{% macro pill(state) -%}
+<span class="pill" style="background:{{ colors.get(state, colors[None]) }}">{{ state.replace('_', ' ') }}</span>
+{%- endmacro %}
+{% macro legend() -%}
+<div class="legend">{% for s in ['success','running','queued','pending','failed','upstream_failed'] %}<span><i class="sq" style="background:{{ colors[s] }}"></i>{{ s.replace('_',' ') }}</span>{% endfor %}</div>
+{%- endmacro %}

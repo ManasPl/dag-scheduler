@@ -1,0 +1,42 @@
+# Postgres alone:            docker compose up -d postgres
+# The whole system:          docker compose --profile app up --build
+#   UI on http://localhost:8002 (with Kill buttons), 2 schedulers, 3 workers.
+#   The Kill button makes a worker SIGKILL itself; Docker restarts the container.
+#   (`docker compose kill` stops a container for good: Docker never restarts what you stopped by hand.)
+x-app: &app
+  build: .
+  profiles: ["app"]
+  # A tiny init runs as PID 1. Linux ignores signals a container's PID 1 sends itself,
+  # so without this a worker could not SIGKILL itself for the crash demo.
+  init: true
+  environment:
+    DATABASE_URL: postgresql://sched:sched@postgres:5432/sched
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sched
+      POSTGRES_PASSWORD: sched
+      POSTGRES_DB: sched
+    ports: ["5437:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sched"]
+      interval: 2s
+      retries: 20
+
+  scheduler-a: { <<: *app, command: python -m dagsched.scheduler, restart: unless-stopped }
+  scheduler-b: { <<: *app, command: python -m dagsched.scheduler, restart: unless-stopped }
+  worker-1: { <<: *app, command: python -m dagsched.worker --name worker-1, restart: always }
+  worker-2: { <<: *app, command: python -m dagsched.worker --name worker-2, restart: always }
+  worker-3: { <<: *app, command: python -m dagsched.worker --name worker-3, restart: always }
+  web:
+    <<: *app
+    command: uvicorn dagsched.web.app:app --host 0.0.0.0 --port 8002
+    ports: ["8002:8002"]
+    environment:
+      DATABASE_URL: postgresql://sched:sched@postgres:5432/sched
+      DEMO_ENABLED: "1"

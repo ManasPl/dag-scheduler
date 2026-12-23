@@ -162,7 +162,70 @@ You want a spare scheduler ready in case the main one dies, but two *active* sch
 
 ---
 
-## 12. Glossary
+## 12. Waking workers with LISTEN/NOTIFY
+
+Workers could just ask Postgres "anything to do?" every second, which is called **polling**. That's simple, but it adds up to a second of delay before work starts, and it costs a query per worker per second even when idle.
+
+Postgres has a built-in messaging feature:
+- Each worker runs `LISTEN task_queued` on one connection.
+- Whenever the scheduler queues tasks, it runs `NOTIFY task_queued`, and every listening worker wakes at once and tries to claim.
+
+The worker still polls every second as a backup, because a notification sent while a worker was reconnecting is simply lost. NOTIFY carries no guarantee, so it's only a hint to look now. The `SKIP LOCKED` claim stays the real source of truth.
+
+---
+
+## 13. How a task actually runs
+
+The worker starts each task as a **child process**:
+- **Python tasks** run `python -m dagsched.runner`. It loads the DAG file and calls the function with a `Context`.
+- **Shell tasks** run `/bin/sh -c "<command>"`.
+
+The task's details reach the child in **environment variables**:
+- `DAGSCHED_*`, with the DAG, task, run and try number.
+- `IDEMPOTENCY_KEY`.
+
+Exit code 0 means success, and anything else is a failure. Output is captured and saved with the attempt, keeping the last 64 KB.
+
+Each child gets its **own process group** (`start_new_session=True`), so on a timeout the worker can kill the task *and* anything the task started, with one `killpg`.
+
+**What happens to a task when its worker is SIGKILLed?** The child keeps running as an **orphan**, because it isn't in the worker's process group. It may even finish and record its effect after the scheduler has given the task to another worker. That is exactly the "ran twice" case from section 7. The chaos test does this deliberately, and the effect count proves nothing was doubled.
+
+---
+
+## 14. Running it
+
+- **`python -m dagsched.cluster`** starts everything locally:
+  - two schedulers (leader and standby);
+  - three workers;
+  - the web UI on port 8002.
+
+  Any worker that dies is restarted after 5 seconds, as a new worker.
+- **`docker compose --profile app up`** does the same in containers. Docker's `restart: always` brings killed workers back.
+- **The web UI** shows:
+  - every DAG and its recent runs;
+  - a live graph of each run, coloured by task state;
+  - every attempt with its log;
+  - the workers, alive or dead.
+
+  With `DEMO_ENABLED=1`, a **Kill** button sets `kill_requested` on a worker. On its next heartbeat that worker SIGKILLs itself, a real crash with no cleanup.
+
+**Safety.** The UI has no login, so it's for a local machine or a private network. Task output is shown through Jinja's automatic HTML escaping, so a task that prints `<script>` can't run code in your browser. A test checks this.
+
+---
+
+## 15. Lessons from building it
+
+**PID 1 in a container ignores its own signals.** The demo Kill button makes a worker SIGKILL itself. On a laptop that worked; in Docker the worker shrugged it off and kept running. The process a container starts is PID 1, and Linux won't deliver signals to PID 1 from inside the container unless it set up a handler, and SIGKILL can't have one. The fix is `init: true` in docker-compose: a tiny init process becomes PID 1 and the worker becomes an ordinary process. The same issue is why a container's PID 1 sometimes ignores Ctrl+C.
+
+**Don't depend on startup order.** On a brand-new database, the workers started faster than the scheduler, found no tables and crashed. The restart policy hid it, because they came back 5 seconds later. Now every process runs the migrations on start, guarded by an advisory lock, so they're applied once whoever arrives first. A test starts a worker on an empty database.
+
+**`docker compose kill` is not a crash.** Docker never restarts a container you stopped by hand, even with `restart: always`. Only a container that dies by itself is restarted. To demo recovery, the worker has to die on its own, which is what the Kill button does.
+
+**Measure recovery, don't assume it.** The chaos test showed lost tasks restarting after a median of 14.9 seconds. That's the 15-second lease: a dead worker can't say it died, so nobody knows until its lease runs out. A shorter lease recovers faster but needs heartbeats more often, and is more likely to take tasks away from workers that are just slow. That trade-off is a design choice, now made with numbers.
+
+---
+
+## 16. Glossary
 
 | Term | Meaning |
 | --- | --- |
@@ -177,10 +240,13 @@ You want a spare scheduler ready in case the main one dies, but two *active* sch
 | Backoff | Waiting longer between each retry |
 | Advisory lock | A Postgres lock with a meaning your app defines |
 | Leader election | Choosing one active instance among several |
+| LISTEN/NOTIFY | Postgres's built-in messages between connections |
+| Orphan process | A child process whose parent died |
+| Process group | A set of processes that can be signalled together |
 
 ---
 
-## 13. Interview questions to practise
+## 17. Interview questions to practise
 
 1. How does `FOR UPDATE SKIP LOCKED` let many workers share one queue table?
 2. A worker dies mid-task. Walk through exactly how the task gets run again.
@@ -190,3 +256,7 @@ You want a spare scheduler ready in case the main one dies, but two *active* sch
 6. How do you stop two schedulers from creating the same run twice?
 7. How does the standby scheduler know the leader died?
 8. Why run each task in its own process?
+9. What does LISTEN/NOTIFY add, and why do workers still poll?
+10. A worker is killed but its task process keeps running. What stops the task's effect from happening twice?
+11. Why did SIGKILL not kill the worker inside Docker, and how did you fix it?
+12. How would you make lost tasks recover faster, and what would it cost?
