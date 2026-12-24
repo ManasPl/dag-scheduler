@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% from "_macros.html" import pill, legend %}
+{% block title %}{{ dag.name }}: DAG Scheduler{% endblock %}
+{% block body %}
+<h1>{{ dag.name }}</h1>
+<div class="sub">{{ dag.description or '' }} · schedule <code>{{ dag.schedule or 'manual' }}</code> (UTC) · at most {{ dag.max_active_runs }} run(s) at once{% if dag.paused %} · <b>paused</b>{% endif %}</div>
+<form method="post" action="/dags/{{ dag.name }}/trigger"><button class="primary">Trigger a run</button></form>
+<h2>Graph {% if runs %}<span class="muted">(colours from the latest run)</span>{% endif %}</h2>
+<div class="graph">{{ graph }}</div>
+{{ legend() }}
+<h2>Runs</h2>
+<table>
+<tr><th>Run</th><th>Logical date</th><th>Trigger</th><th>State</th><th>Tasks done</th><th>Took</th></tr>
+{% for r in runs %}
+<tr><td><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td><td>{{ r.logical_date.strftime('%Y-%m-%d %H:%M:%S') }}</td><td>{{ r.trigger }}</td>
+<td>{{ pill(r.state) }}</td><td>{{ r.ok }} / {{ r.total }}</td><td>{{ took(r.started_at, r.ended_at) }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No runs yet.</td></tr>{% endfor %}
+</table>
+{% endblock %}

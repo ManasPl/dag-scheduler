@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% from "_macros.html" import pill %}
+{% block body %}
+<h1>DAGs</h1>
+<div class="sub">Each square is a run, oldest to newest. The scheduler reads DAGs from the <code>dags/</code> folder every 30 seconds.</div>
+<table>
+<tr><th>DAG</th><th>Schedule (UTC)</th><th>Tasks</th><th>Recent runs</th><th>Last run</th><th></th></tr>
+{% for d in dags %}
+<tr>
+  <td><a href="/dags/{{ d.name }}"><b>{{ d.name }}</b></a>{% if d.paused %} <span class="muted">(paused)</span>{% endif %}<div class="muted">{{ d.description or '' }}</div></td>
+  <td><code>{{ d.schedule or 'manual' }}</code></td>
+  <td>{{ d.tasks|length }}</td>
+  <td>{% for r in runs.get(d.name, []) %}<a href="/runs/{{ r.id }}" title="{{ r.logical_date }}: {{ r.state }}"><i class="sq" style="background:{{ colors[r.state] if r.state in colors else colors[None] }}"></i></a>{% endfor %}</td>
+  <td>{% set last = runs.get(d.name, [])|last %}{% if last %}{{ pill(last.state) }} <span class="muted">{{ ago(last.created_at, now) }}</span>{% endif %}</td>
+  <td style="white-space:nowrap">
+    <form method="post" action="/dags/{{ d.name }}/trigger"><button class="primary">Trigger</button></form>
+    <form method="post" action="/dags/{{ d.name }}/pause"><button>{{ 'Resume' if d.paused else 'Pause' }}</button></form>
+  </td>
+</tr>
+{% else %}
+<tr><td colspan="6" class="muted">No DAGs yet. Start the scheduler: it loads them from the dags folder.</td></tr>
+{% endfor %}
+</table>
+{% endblock %}

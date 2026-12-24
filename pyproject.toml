@@ -1,0 +1,19 @@
+[project]
+name = "dag-scheduler"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff.lint.per-file-ignores]
+# Process-management scripts: blocking process calls and polling loops are intended.
+"dagsched/chaos.py" = ["ASYNC110", "ASYNC220", "ASYNC221", "ASYNC230", "ASYNC240"]

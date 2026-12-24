@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Workers: DAG Scheduler{% endblock %}
+{% block body %}
+<h1>Workers</h1>
+<div class="sub">A worker is shown as dead after {{ dead_after|int }} s without a heartbeat. Its tasks come back once their 15 s lease runs out. Refreshing every 3 s.</div>
+<table>
+<tr><th>Worker</th><th>Host · PID</th><th>Status</th><th>Running now</th><th>Tasks done</th><th>Last heartbeat</th>{% if demo %}<th></th>{% endif %}</tr>
+{% for w in workers %}
+{% set dead = w.stopped_at is none and w.silent.total_seconds() > dead_after %}
+<tr>
+<td><b>{{ w.name }}</b> <span class="muted">#{{ w.id }}</span></td>
+<td class="muted">{{ w.hostname }} · {{ w.pid }}</td>
+<td>{% if w.stopped_at %}<span class="pill" style="background:#98a2b3">stopped</span>{% elif dead %}<span class="pill" style="background:#c4321f">dead</span>{% else %}<span class="pill" style="background:#12a150">alive</span>{% endif %}{% if w.kill_requested %} <span class="muted">kill requested</span>{% endif %}</td>
+<td>{{ w.doing or '' }}</td><td>{{ w.done }}</td><td class="muted">{{ ago(w.last_heartbeat, now) }}</td>
+{% if demo %}<td>{% if not w.stopped_at and not dead and not w.kill_requested %}<form method="post" action="/workers/{{ w.id }}/kill"><button class="danger" title="The worker SIGKILLs itself, like a crash">Kill</button></form>{% endif %}</td>{% endif %}
+</tr>
+{% else %}<tr><td colspan="7" class="muted">No workers have registered yet.</td></tr>{% endfor %}
+</table>
+{% endblock %}
