@@ -1,7 +1,19 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "dag-scheduler"
 version = "0.1.0"
 requires-python = ">=3.12"
+dependencies = ["asyncpg>=0.29", "croniter>=2.0", "fastapi>=0.115", "uvicorn[standard]>=0.30", "jinja2>=3.1"]
+
+[tool.setuptools]
+packages = ["dagsched", "dagsched.web"]
+
+[tool.setuptools.package-data]
+dagsched = ["migrations/*.sql"]
+"dagsched.web" = ["templates/*.html"]
 
 [tool.ruff]
 line-length = 120

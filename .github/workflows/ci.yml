@@ -25,3 +25,7 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff format --check . && ruff check .
       - run: pytest -q
+      - name: Installs as a package with its migrations and templates
+        run: |
+          python -m venv /tmp/pkg && /tmp/pkg/bin/pip install -q .
+          cd /tmp && /tmp/pkg/bin/python -c "import dagsched.db as d, dagsched.web.app as w; assert sorted(p.name for p in d.MIGRATIONS.glob('*.sql')), 'no migrations'; assert (w.Path(w.__file__).parent / 'templates' / 'home.html').exists()"

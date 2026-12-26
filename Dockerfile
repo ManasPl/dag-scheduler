@@ -3,6 +3,5 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY dagsched dagsched
-COPY migrations migrations
 COPY dags dags
 ENV PYTHONUNBUFFERED=1
